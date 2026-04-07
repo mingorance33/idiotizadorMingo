@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Idiotizador Web</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            min-height: 100vh; 
+            margin: 0; 
+            background-color: #2c3e50; 
+            color: #333;
+        }
+        .container { 
+            background: white; 
+            padding: 40px 30px; 
+            border-radius: 15px; 
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2); 
+            text-align: center; 
+            max-width: 400px; 
+            width: 90%; 
+        }
+        h1 { margin-top: 0; color: #2c3e50; }
+        p { color: #666; line-height: 1.5; }
+        button { 
+            background-color: #e74c3c; 
+            color: white; 
+            border: none; 
+            padding: 15px 30px; 
+            font-size: 18px; 
+            font-weight: bold;
+            border-radius: 50px; 
+            cursor: pointer; 
+            transition: all 0.3s ease; 
+            margin: 20px 0;
+            width: 100%;
+            box-shadow: 0 4px 6px rgba(231, 76, 60, 0.3);
+        }
+        button:hover { background-color: #c0392b; transform: translateY(-2px); }
+        button.active { 
+            background-color: #2ecc71; 
+            box-shadow: 0 4px 6px rgba(46, 204, 113, 0.3);
+        }
+        button.active:hover { background-color: #27ae60; }
+        
+        .controls { text-align: left; margin-top: 20px; background: #f8f9fa; padding: 15px; border-radius: 10px;}
+        label { display: block; margin-bottom: 8px; font-weight: bold; font-size: 14px; }
+        input[type=range] { width: 100%; margin-bottom: 20px; cursor: pointer; }
+        .warning { 
+            font-size: 0.85em; 
+            color: #d35400; 
+            background-color: #fdebd0; 
+            padding: 10px; 
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>🎙️ Idiotizador</h1>
+        <p>Ponte los auriculares, ajusta el volumen y presiona el botón. ¡Intenta leer un texto en voz alta!</p>
+        
+        <button id="toggleBtn">ACTIVAR</button>
+
+        <div class="controls">
+            <label for="delaySlider">Retraso: <span id="delayValue">250</span> milisegundos</label>
+            <input type="range" id="delaySlider" min="50" max="800" value="250" step="10">
+
+            <label for="volumeSlider">Volumen de retorno</label>
+            <input type="range" id="volumeSlider" min="0" max="3" value="1.5" step="0.1">
+        </div>
+
+        <div class="warning">
+            ⚠️ <strong>OBLIGATORIO:</strong> Usa auriculares. Si usas los altavoces, el micrófono captará el sonido y creará un pitido insoportable (acople).
+        </div>
+    </div>
+
+    <script>
+        let audioContext;
+        let microphone;
+        let delayNode;
+        let gainNode;
+        let isActive = false;
+
+        const toggleBtn = document.getElementById('toggleBtn');
+        const delaySlider = document.getElementById('delaySlider');
+        const delayValue = document.getElementById('delayValue');
+        const volumeSlider = document.getElementById('volumeSlider');
+
+        // Actualizar el texto del retraso en tiempo real
+        delaySlider.addEventListener('input', (e) => {
+            const ms = e.target.value;
+            delayValue.textContent = ms;
+            if (delayNode) {
+                // La Web Audio API mide el tiempo en segundos
+                delayNode.delayTime.value = ms / 1000;
+            }
+        });
+
+        volumeSlider.addEventListener('input', (e) => {
+            if (gainNode) {
+                gainNode.gain.value = e.target.value;
+            }
+        });
+
+        toggleBtn.addEventListener('click', async () => {
+            if (!isActive) {
+                await startApp();
+            } else {
+                stopApp();
+            }
+        });
+
+        async function startApp() {
+            try {
+                // Desactivamos la cancelación de eco y supresión de ruido nativa 
+                // para que el navegador no silencie nuestro efecto intencionado
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    audio: {
+                        echoCancellation: false,
+                        autoGainControl: false,
+                        noiseSuppression: false
+                    } 
+                });
+
+                // Inicializar el contexto de audio
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioContext = new AudioContext();
+
+                // Crear los nodos de audio
+                microphone = audioContext.createMediaStreamSource(stream);
+                delayNode = audioContext.createDelay(2.0); // Límite máximo de retraso
+                gainNode = audioContext.createGain();
+
+                // Aplicar los valores de los controles
+                delayNode.delayTime.value = delaySlider.value / 1000;
+                gainNode.gain.value = volumeSlider.value;
+
+                // Conectar todo: Micrófono -> Retraso -> Volumen -> Auriculares
+                microphone.connect(delayNode);
+                delayNode.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+
+                isActive = true;
+                toggleBtn.textContent = 'DESACTIVAR';
+                toggleBtn.classList.add('active');
+
+            } catch (err) {
+                console.error("Error al acceder al micrófono:", err);
+                alert("¡Ups! Necesitas dar permiso para usar el micrófono para que esto funcione.");
+            }
+        }
+
+        function stopApp() {
+            if (audioContext) {
+                audioContext.close(); // Cierra y libera los recursos de audio
+                isActive = false;
+                toggleBtn.textContent = 'ACTIVAR';
+                toggleBtn.classList.remove('active');
+            }
+        }
+    </script>
+</body>
+</html>
